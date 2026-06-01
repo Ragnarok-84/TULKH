@@ -1,0 +1,90 @@
+# ============================================================
+# 6 THÍ NGHIỆM GA THUẦN TRÊN KAGGLE
+# File dùng với genetic_timetabling_solver_cli.py
+#
+# Lưu ý:
+# - Không còn --local-kick-rate vì đây là GA thuần, không dùng destroy-repair/local search.
+# - Mỗi lần chạy sẽ tự tạo folder Result/... riêng theo tag.
+# - Nếu muốn chạy nhanh hơn, có thể thêm:
+#     --time-limit 60
+#   hoặc chỉ chạy vài bộ dữ liệu:
+#     --subfolders Uniform,Gaussian,Poisson
+# ============================================================
+
+
+# 1. BASE: Order Crossover + Mixed Mutation
+!python genetic_timetabling_solver_cli.py \
+  --pop-size 40 \
+  --elite 5 \
+  --crossover-rate 0.85 \
+  --mutation-rate 0.75 \
+  --crossover-type ox \
+  --mutation-type mixed \
+  --tournament-k 3 \
+  --seed 42 \
+  --tag ga_base_ox_mixed
+
+
+# 2. LOW MUTATION: kiểm tra khi đột biến thấp
+!python genetic_timetabling_solver_cli.py \
+  --pop-size 40 \
+  --elite 5 \
+  --crossover-rate 0.85 \
+  --mutation-rate 0.40 \
+  --crossover-type ox \
+  --mutation-type mixed \
+  --tournament-k 3 \
+  --seed 42 \
+  --tag ga_low_mutation_0p4
+
+
+# 3. HIGH MUTATION: kiểm tra khi đột biến cao
+!python genetic_timetabling_solver_cli.py \
+  --pop-size 40 \
+  --elite 5 \
+  --crossover-rate 0.85 \
+  --mutation-rate 0.90 \
+  --crossover-type ox \
+  --mutation-type mixed \
+  --tournament-k 3 \
+  --seed 42 \
+  --tag ga_high_mutation_0p9
+
+
+# 4. LOW CROSSOVER: kiểm tra khi lai ghép thấp
+!python genetic_timetabling_solver_cli.py \
+  --pop-size 40 \
+  --elite 5 \
+  --crossover-rate 0.60 \
+  --mutation-rate 0.75 \
+  --crossover-type ox \
+  --mutation-type mixed \
+  --tournament-k 3 \
+  --seed 42 \
+  --tag ga_low_crossover_0p6
+
+
+# 5. PMX CROSSOVER: đổi kiểu lai ghép, giữ mutation mixed
+!python genetic_timetabling_solver_cli.py \
+  --pop-size 40 \
+  --elite 5 \
+  --crossover-rate 0.85 \
+  --mutation-rate 0.75 \
+  --crossover-type pmx \
+  --mutation-type mixed \
+  --tournament-k 3 \
+  --seed 42 \
+  --tag ga_pmx_mixed
+
+
+# 6. SWAP MUTATION: giữ OX nhưng đổi kiểu đột biến
+!python genetic_timetabling_solver_cli.py \
+  --pop-size 40 \
+  --elite 5 \
+  --crossover-rate 0.85 \
+  --mutation-rate 0.75 \
+  --crossover-type ox \
+  --mutation-type swap \
+  --tournament-k 3 \
+  --seed 42 \
+  --tag ga_ox_swap
