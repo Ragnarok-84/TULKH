@@ -1,17 +1,3 @@
-# ============================================================
-# 6 THÍ NGHIỆM GA THUẦN TRÊN KAGGLE
-# File dùng với genetic_timetabling_solver_cli.py
-#
-# Lưu ý:
-# - Không còn --local-kick-rate vì đây là GA thuần, không dùng destroy-repair/local search.
-# - Mỗi lần chạy sẽ tự tạo folder Result/... riêng theo tag.
-# - Nếu muốn chạy nhanh hơn, có thể thêm:
-#     --time-limit 60
-#   hoặc chỉ chạy vài bộ dữ liệu:
-#     --subfolders Uniform,Gaussian,Poisson
-# ============================================================
-
-
 # 1. BASE: Order Crossover + Mixed Mutation
 !python genetic_timetabling_solver_cli.py \
   --pop-size 40 \
@@ -88,3 +74,18 @@
   --tournament-k 3 \
   --seed 42 \
   --tag ga_ox_swap
+
+
+# 7. RANDOM INIT: không đưa greedy vào quần thể ban đầu để vẽ hội tụ rõ hơn
+!python genetic_timetabling_solver_cli_random_init.py \
+  --pop-size 40 \
+  --elite 5 \
+  --crossover-rate 0.85 \
+  --mutation-rate 0.75 \
+  --crossover-type ox \
+  --mutation-type mixed \
+  --init-mode random \
+  --tournament-k 3 \
+  --seed 42 \
+  --tag ga_random_init_ox_mixed
+

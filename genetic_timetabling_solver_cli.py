@@ -65,6 +65,7 @@ def make_run_name(args):
         f"mut{fmt_param(args.mutation_rate)}",
         f"{args.mutation_type}",
         f"tk{fmt_param(args.tournament_k)}",
+        f"init{args.init_mode}",
         f"seed{fmt_param(args.seed)}",
     ]
     if args.tag:
@@ -112,6 +113,8 @@ def build_arg_parser():
                         help="Kiểu đột biến trên permutation.")
     parser.add_argument("--mutation-ops", type=int, default=None,
                         help="Số phép biến đổi mỗi lần mutation. Bỏ trống = tự scale theo size.")
+    parser.add_argument("--init-mode", choices=["heuristic", "random"], default="heuristic",
+                        help="heuristic = có greedy/noisy/hard-first trong quần thể; random = không đưa greedy vào quần thể, dùng để quan sát hội tụ rõ hơn.")
 
     # Logging
     parser.add_argument("--log-every", type=int, default=1,
@@ -215,7 +218,7 @@ class GeneticTimetablingSolver:
                  pop_size=None, elite=None, tournament_k=3,
                  crossover_rate=0.85, mutation_rate=0.75,
                  crossover_type="ox", mutation_type="mixed", mutation_ops=None,
-                 log_every=1):
+                 init_mode="heuristic", log_every=1):
         self.T = T
         self.N = N
         self.M = M
@@ -234,6 +237,7 @@ class GeneticTimetablingSolver:
         self.mutation_type = mutation_type
         self.mutation_ops = mutation_ops
         self.tournament_k = tournament_k
+        self.init_mode = init_mode
         self.log_every = max(1, log_every)
         self.history = []
 
@@ -574,6 +578,7 @@ class GeneticTimetablingSolver:
             "crossover_type": self.crossover_type,
             "mutation_type": self.mutation_type,
             "tournament_k": self.tournament_k,
+            "init_mode": self.init_mode,
             "seed": self.seed,
         })
 
@@ -583,7 +588,8 @@ class GeneticTimetablingSolver:
             f"T={self.T} | N={self.N} | M={self.M} | total={self.total_cc} | "
             f"limit={self.time_limit}s | pop={self.pop_size} | elite={self.elite} | "
             f"cx={self.crossover_rate}({self.crossover_type}) | "
-            f"mut={self.mutation_rate}({self.mutation_type}) | tk={self.tournament_k}"
+            f"mut={self.mutation_rate}({self.mutation_type}) | tk={self.tournament_k} | "
+            f"init={self.init_mode}"
         )
 
         # Greedy baseline: chỉ decode greedy, không local search
@@ -593,21 +599,37 @@ class GeneticTimetablingSolver:
         greedy_val = len(greedy_sched)
         self.log(f"Greedy baseline: {greedy_val}/{self.total_cc}")
 
-        if greedy_val == self.total_cc:
+        if greedy_val == self.total_cc and self.init_mode == "heuristic":
             self.record_history(0, [best], best, 0, phase="greedy_full")
             return greedy_sched, greedy_val, greedy_val
 
-        # Init population: không dùng local search
-        population = [best]
+        # Init population: không dùng local search.
+        # heuristic: đưa greedy baseline vào quần thể để kết quả mạnh.
+        # random: không đưa greedy vào quần thể, dùng để vẽ hội tụ rõ hơn.
+        if self.init_mode == "random":
+            population = []
+            best = None
+            modes = ["random"]
+        else:
+            population = [best]
+            modes = ["noisy", "hard_first", "random"]
+
         init_deadline = self.start_time + min(self.time_limit * 0.20, max(1.0, self.time_limit - 0.5))
-        modes = ["noisy", "hard_first", "random"]
         while len(population) < self.pop_size and time.perf_counter() < init_deadline and not self.timeout():
             mode = modes[len(population) % len(modes)]
-            rl = 0.15 + 0.70 * self.rng.random()
+            if self.init_mode == "random":
+                rl = 0.75 + 0.25 * self.rng.random()
+            else:
+                rl = 0.15 + 0.70 * self.rng.random()
             ind = self.make_individual(mode, rl)
             population.append(ind)
-            if self.fitness(ind) > self.fitness(best):
+            if best is None or self.fitness(ind) > self.fitness(best):
                 best = {"order": list(ind["order"]), "schedule": ind["schedule"]}
+
+        if not population:
+            # Trường hợp time-limit quá nhỏ: fallback để không lỗi.
+            population = [best if best is not None else {"order": greedy_order, "schedule": greedy_sched}]
+            best = population[0]
 
         self.log(f"Init: pop={len(population)} | best={self.fitness(best)}/{self.total_cc} | elapsed={self.elapsed():.2f}s")
         self.record_history(0, population, best, 0, phase="init")
@@ -681,7 +703,8 @@ class GeneticTimetablingSolver:
                 self.record_history(gen, population, best, stagnant, phase="restart")
 
         ga_best = self.fitness(best)
-        # Vì population có greedy baseline ban đầu và elitism, nghiệm cuối không kém greedy.
+        # Với init_mode=heuristic, greedy baseline nằm trong quần thể nên nghiệm cuối thường không kém greedy.
+        # Với init_mode=random, greedy chỉ dùng để so sánh, không đưa vào quần thể.
         return best["schedule"], greedy_val, ga_best
 
     def format_assignments(self, sched):
@@ -745,7 +768,7 @@ HISTORY_FIELDS = [
     "best_fitness", "avg_fitness", "worst_fitness", "total_tasks",
     "best_rate", "avg_rate", "elapsed_sec", "remaining_sec", "stagnant",
     "population_size", "elite", "crossover_rate", "mutation_rate",
-    "crossover_type", "mutation_type", "tournament_k", "seed",
+    "crossover_type", "mutation_type", "tournament_k", "init_mode", "seed",
 ]
 
 
@@ -782,7 +805,7 @@ def write_run_summary_csv(filename, rows):
         "dataset", "file", "obj", "total_cc", "success_rate", "greedy_baseline",
         "ga_best", "diff_vs_greedy", "time_sec", "status",
         "pop_size", "elite", "crossover_rate", "mutation_rate",
-        "crossover_type", "mutation_type", "tournament_k", "seed", "time_limit"
+        "crossover_type", "mutation_type", "tournament_k", "init_mode", "seed", "time_limit"
     ]
     os.makedirs(os.path.dirname(filename), exist_ok=True)
     with open(filename, "w", newline="", encoding="utf-8") as f:
@@ -817,6 +840,7 @@ def solve_one_file(filepath, verbose=True, args=None):
         crossover_type=args.crossover_type if args else "ox",
         mutation_type=args.mutation_type if args else "mixed",
         mutation_ops=args.mutation_ops if args else None,
+        init_mode=args.init_mode if args else "heuristic",
         log_every=args.log_every if args else 1,
     )
     best_sched, greedy_val, ga_val = solver.solve()
@@ -845,6 +869,7 @@ def solve_one_file(filepath, verbose=True, args=None):
             "mutation_rate": args.mutation_rate if args else 0.75,
             "crossover_type": args.crossover_type if args else "ox",
             "mutation_type": args.mutation_type if args else "mixed",
+            "init_mode": args.init_mode if args else "heuristic",
         },
     }
 
